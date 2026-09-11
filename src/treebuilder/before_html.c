@@ -112,6 +112,7 @@ hubbub_error handle_before_html(hubbub_treebuilder *treebuilder,
 		treebuilder->context.element_stack[0].tainted = false;
 		treebuilder->context.element_stack[0].node = appended;
 		treebuilder->context.current_node = 0;
+		treebuilder->context.element_count[HTML]++;
 
 		/** \todo cache selection algorithm */
 

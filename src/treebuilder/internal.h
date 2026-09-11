@@ -53,6 +53,23 @@ typedef struct hubbub_treebuilder_context
 	uint32_t stack_alloc;		/**< Number of stack slots allocated */
 	uint32_t current_node;		/**< Index of current node in stack */
 
+	/**
+	 * Number of HTML elements on the stack of open elements, by type.
+	 *
+	 * element_in_scope() scans the stack downwards from the current
+	 * node and stops only at a scoping element, so asking for a type
+	 * that is not on the stack at all costs the entire stack depth.
+	 * <div> is not a scoping element, and the "in body" insertion mode
+	 * asks whether a <p> is open on every generic container start tag,
+	 * so a document nested N deep cost O(N) per tag and O(N^2) to
+	 * parse.  A zero count answers that question in constant time.
+	 *
+	 * The count includes stack slot 0, which element_in_scope() does
+	 * not scan, so it is an upper bound on what a scan could find and
+	 * never an underestimate.
+	 */
+	uint32_t element_count[UNKNOWN + 1];
+
 	formatting_list_entry *formatting_list;	/**< List of active formatting 
 						 * elements */
 	formatting_list_entry *formatting_list_end;	/**< End of active 
