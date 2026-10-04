@@ -107,7 +107,9 @@ hubbub_error handle_before_html(hubbub_treebuilder *treebuilder,
 		 * before the one to insert at. For the first entry in 
 		 * the stack, this does not hold so we must insert
 		 * manually. */
+		treebuilder->context.element_stack[0].ns = HUBBUB_NS_HTML;
 		treebuilder->context.element_stack[0].type = HTML;
+		treebuilder->context.element_stack[0].tainted = false;
 		treebuilder->context.element_stack[0].node = appended;
 		treebuilder->context.current_node = 0;
 

@@ -1001,7 +1001,6 @@ hubbub_error element_stack_push(hubbub_treebuilder *treebuilder,
 
 	treebuilder->context.element_stack[slot].ns = ns;
 	treebuilder->context.element_stack[slot].type = type;
-	treebuilder->context.element_stack[slot].name = NULL;
 	treebuilder->context.element_stack[slot].node = node;
 	treebuilder->context.element_stack[slot].tainted = false;
 
