@@ -198,6 +198,35 @@ typedef hubbub_error (*hubbub_tree_get_parent)(void *ctx,
 		void **result);
 
 /**
+ * Clean up a retrieved node name
+ *
+ * \param ctx           Client's context
+ * \param ptr           Data pointer
+ * \param len           Data length
+ * \return HUBBUB_OK on success, appropriate error otherwise.
+ */
+typedef hubbub_error (*hubbub_tree_name_releasefunc)(void *ctx,
+		const uint8_t *ptr, size_t len);
+
+/**
+ * Retrieve the name of a node
+ *
+ * \param ctx           Client's context
+ * \param node          The node to retrieve the name of
+ * \param ptr           Location to receive data pointer
+ * \param len           Location to receive data length
+ * \param releasefunc   Location to receive release function
+ * \return HUBBUB_OK on success, appropriate error otherwise.
+ *
+ * The returned data will be released by invoking the releasefunc.
+ * There will be at most one name in use at any given time: if
+ * hubbub needs to retain the data, it will take a copy of it.
+ */
+typedef hubbub_error (*hubbub_tree_get_name)(void *ctx,
+		void *node, const uint8_t **ptr, size_t *len,
+		hubbub_tree_name_releasefunc *releasefunc);
+
+/**
  * Determine if a node has children
  *
  * \param ctx     Client's context
@@ -283,6 +312,7 @@ typedef struct hubbub_tree_handler {
 	hubbub_tree_clone_node clone_node;		/**< Clone node */
 	hubbub_tree_reparent_children reparent_children;/**< Reparent children*/
 	hubbub_tree_get_parent get_parent;		/**< Get parent */
+	hubbub_tree_get_name get_name;			/**< Get name */
 	hubbub_tree_has_children has_children;		/**< Has children? */
 	hubbub_tree_form_associate form_associate;	/**< Form associate */
 	hubbub_tree_add_attributes add_attributes;	/**< Add attributes */

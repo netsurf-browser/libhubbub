@@ -89,6 +89,8 @@ static hubbub_error clone_node(void *ctx, void *node, bool deep, void **result);
 static hubbub_error reparent_children(void *ctx, void *node, void *new_parent);
 static hubbub_error get_parent(void *ctx, void *node, bool element_only, void **result);
 static hubbub_error has_children(void *ctx, void *node, bool *result);
+static hubbub_error get_name(void *ctx, void *node, const uint8_t **ptr,
+		size_t *len, hubbub_tree_name_releasefunc *releasefunc);
 static hubbub_error form_associate(void *ctx, void *form, void *node);
 static hubbub_error add_attributes(void *ctx, void *node,
 		const hubbub_attribute *attributes, uint32_t n_attributes);
@@ -111,6 +113,7 @@ static hubbub_tree_handler tree_handler = {
 	clone_node,
 	reparent_children,
 	get_parent,
+	get_name,
 	has_children,
 	form_associate,
 	add_attributes,
@@ -654,6 +657,30 @@ hubbub_error get_parent(void *ctx, void *node, bool element_only, void **result)
 
 	if (*result != NULL)
 		ref_node(ctx, *result);
+
+	return HUBBUB_OK;
+}
+
+static hubbub_error release_name(void *ctx, const uint8_t *ptr, size_t len)
+{
+	UNUSED(ctx);
+	UNUSED(ptr);
+	UNUSED(len);
+
+	return HUBBUB_OK;
+}
+
+hubbub_error get_name(void *ctx, void *node, const uint8_t **ptr, size_t *len,
+		hubbub_tree_name_releasefunc *releasefunc)
+{
+	node_t *n = (node_t *) node;
+
+	if (n == NULL || n->type != ELEMENT)
+		return HUBBUB_BADPARM;
+
+	*ptr = (uint8_t *) n->data.element.name;
+	*len = strlen(n->data.element.name);
+	*releasefunc = release_name;
 
 	return HUBBUB_OK;
 }

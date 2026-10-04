@@ -12,15 +12,20 @@
 #include "testutils.h"
 
 #define NODE_REF_CHUNK 8192
-static uint16_t *node_ref;
+typedef struct {
+	enum { DOCTYPE, COMMENT, ELEMENT, CHARACTER } type;
+	char *name;
+	uint16_t ref;
+} node_t;
+static node_t *node_ref;
 static uintptr_t node_ref_alloc;
 static uintptr_t node_counter;
 
 #define GROW_REF							\
 	if (node_counter >= node_ref_alloc) {				\
-		uint16_t *temp = realloc(node_ref,			\
+		node_t *temp = realloc(node_ref,			\
 				(node_ref_alloc + NODE_REF_CHUNK) *	\
-				sizeof(uint16_t));			\
+				sizeof(node_t));			\
 		if (temp == NULL) {					\
 			printf("FAIL - no memory\n");			\
 			exit(1);					\
@@ -50,6 +55,8 @@ static hubbub_error reparent_children(void *ctx, void *node, void *new_parent);
 static hubbub_error get_parent(void *ctx, void *node, bool element_only, 
 		void **result);
 static hubbub_error has_children(void *ctx, void *node, bool *result);
+static hubbub_error get_name(void *ctx, void *node, const uint8_t **ptr,
+		size_t *len, hubbub_tree_name_releasefunc *releasefunc);
 static hubbub_error form_associate(void *ctx, void *form, void *node);
 static hubbub_error add_attributes(void *ctx, void *node, 
 		const hubbub_attribute *attributes, uint32_t n_attributes);
@@ -69,6 +76,7 @@ static hubbub_tree_handler tree_handler = {
 	clone_node,
 	reparent_children,
 	get_parent,
+	get_name,
 	has_children,
 	form_associate,
 	add_attributes,
@@ -92,7 +100,7 @@ static int run_test(int argc, char **argv, unsigned int CHUNK_SIZE)
 
 	UNUSED(argc);
 
-	node_ref = calloc(NODE_REF_CHUNK, sizeof(uint16_t));
+	node_ref = calloc(NODE_REF_CHUNK, sizeof(node_t));
 	if (node_ref == NULL) {
 		printf("Failed allocating node_ref\n");
 		return 1;
@@ -146,10 +154,11 @@ static int run_test(int argc, char **argv, unsigned int CHUNK_SIZE)
 
 	/* Ensure that all nodes have been released by the treebuilder */
 	for (n = 1; n <= node_counter; n++) {
-		if (node_ref[n] != 0) {
-			printf("%" PRIuPTR " still referenced (=%u)\n", n, node_ref[n]);
+		if (node_ref[n].ref != 0) {
+			printf("%" PRIuPTR " still referenced (=%u)\n", n, node_ref[n].ref);
 			passed = false;
 		}
+		free(node_ref[n].name);
 	}
 
 	free(node_ref);
@@ -187,7 +196,9 @@ hubbub_error create_comment(void *ctx, const hubbub_string *data, void **result)
 	assert(memchr(data->ptr, 0xff, data->len) == NULL);
 
 	GROW_REF
-	node_ref[node_counter] = 0;
+	node_ref[node_counter].type = COMMENT;
+	node_ref[node_counter].name = NULL;
+	node_ref[node_counter].ref = 0;
 
 	ref_node(ctx, (void *) node_counter);
 
@@ -213,7 +224,9 @@ hubbub_error create_doctype(void *ctx, const hubbub_doctype *doctype,
 	}
 
 	GROW_REF
-	node_ref[node_counter] = 0;
+	node_ref[node_counter].type = DOCTYPE;
+	node_ref[node_counter].name = NULL;
+	node_ref[node_counter].ref = 0;
 
 	ref_node(ctx, (void *) node_counter);
 
@@ -238,7 +251,10 @@ hubbub_error create_element(void *ctx, const hubbub_tag *tag, void **result)
 	}
 
 	GROW_REF
-	node_ref[node_counter] = 0;
+	node_ref[node_counter].type = ELEMENT;
+	node_ref[node_counter].name = strndup(
+		(const char *) tag->name.ptr, tag->name.len);
+	node_ref[node_counter].ref = 0;
 
 	ref_node(ctx, (void *) node_counter);
 
@@ -255,7 +271,9 @@ hubbub_error create_text(void *ctx, const hubbub_string *data, void **result)
 	assert(memchr(data->ptr, 0xff, data->len) == NULL);
 
 	GROW_REF
-	node_ref[node_counter] = 0;
+	node_ref[node_counter].type = CHARACTER;
+	node_ref[node_counter].name = NULL;
+	node_ref[node_counter].ref = 0;
 
 	ref_node(ctx, (void *) node_counter);
 
@@ -269,7 +287,7 @@ hubbub_error ref_node(void *ctx, void *node)
 	UNUSED(ctx);
 
 	printf("Referencing %" PRIuPTR " (=%u)\n", 
-			(uintptr_t) node, ++node_ref[(uintptr_t) node]);
+			(uintptr_t) node, ++(node_ref[(uintptr_t) node].ref));
 
 	return HUBBUB_OK;
 }
@@ -279,7 +297,7 @@ hubbub_error unref_node(void *ctx, void *node)
 	UNUSED(ctx);
 
 	printf("Unreferencing %" PRIuPTR " (=%u)\n", 
-			(uintptr_t) node, --node_ref[(uintptr_t) node]);
+			(uintptr_t) node, --(node_ref[(uintptr_t) node].ref));
 
 	return HUBBUB_OK;
 }
@@ -322,7 +340,12 @@ hubbub_error clone_node(void *ctx, void *node, bool deep, void **result)
 			(uintptr_t) node, ++node_counter);
 
 	GROW_REF
-	node_ref[node_counter] = 0;
+	node_ref[node_counter].type = node_ref[(uintptr_t) node].type;
+	node_ref[node_counter].name = NULL;
+	if (node_ref[(uintptr_t) node].name != NULL)
+		node_ref[node_counter].name = strdup(
+				node_ref[(uintptr_t) node].name);
+	node_ref[node_counter].ref = 0;
 
 	ref_node(ctx, (void *) node_counter);
 
@@ -348,6 +371,33 @@ hubbub_error get_parent(void *ctx, void *node, bool element_only, void **result)
 
 	ref_node(ctx, (void *) 1);
 	*result = (void *) 1;
+
+	return HUBBUB_OK;
+}
+
+static hubbub_error release_name(void *ctx, const uint8_t *ptr, size_t len)
+{
+	UNUSED(ctx);
+	UNUSED(ptr);
+	UNUSED(len);
+
+	return HUBBUB_OK;
+}
+
+hubbub_error get_name(void *ctx, void *node, const uint8_t **ptr, size_t *len,
+		hubbub_tree_name_releasefunc *releasefunc)
+{
+	node_t *n = &node_ref[(uintptr_t) node];
+
+	printf("Getting name for %" PRIuPTR " (%s)\n",
+			(uintptr_t) node, n->name);
+
+	if (n == NULL || n->type != ELEMENT)
+		return HUBBUB_BADPARM;
+
+	*ptr = (uint8_t *) n->name;
+	*len = strlen(n->name);
+	*releasefunc = release_name;
 
 	return HUBBUB_OK;
 }
