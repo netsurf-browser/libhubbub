@@ -22,3 +22,4 @@ www.hanazonohifuku.com.html	Abort in token emitter (fixed in r5146).
 DocumentIndex.jsp	Abort in generic end tag handling (fixed in r6746).
 crash-current_node.html	Segfault after cleaning up malformed table
 crash-current_node2.html	Segfault after cleaning up malformed table
+crash-tokeniser-escape.html	Assertion in tokeniser in debug mode

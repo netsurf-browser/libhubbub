@@ -738,11 +738,8 @@ hubbub_error hubbub_tokeniser_handle_data(hubbub_tokeniser *tokeniser)
 				(tokeniser->content_model ==
 						HUBBUB_CONTENT_MODEL_RCDATA ||
 				tokeniser->content_model ==
-						HUBBUB_CONTENT_MODEL_CDATA)) {
-			/* no need to check that there are enough characters,
-			 * since you can only run into this if the flag is
-			 * true in the first place, which requires four
-			 * characters. */
+						HUBBUB_CONTENT_MODEL_CDATA) &&
+				tokeniser->context.pending >= 2) {
 			error = parserutils_inputstream_peek(
 					tokeniser->input,
 					tokeniser->context.pending - 2,
