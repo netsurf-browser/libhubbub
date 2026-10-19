@@ -56,10 +56,7 @@ hubbub_error hubbub_treebuilder_create(hubbub_tokeniser *tokeniser,
 		return HUBBUB_NOMEM;
 	}
 	tb->context.stack_alloc = ELEMENT_STACK_CHUNK;
-	/* We rely on HTML not being equal to zero to determine
-	 * if the first item in the stack is in use. Assert this here. */
-	assert(HTML != 0);
-	tb->context.element_stack[0].type = (element_type) 0;
+	tb->context.element_stack[0].type = UNINITIALIZED;
 
 	tb->context.strip_leading_lr = false;
 	tb->context.frameset_ok = true;
