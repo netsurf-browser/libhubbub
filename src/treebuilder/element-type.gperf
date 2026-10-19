@@ -42,6 +42,7 @@ br,                  BR
 button,              BUTTON
 caption,             CAPTION
 center,              CENTER
+code,                CODE
 col,                 COL
 colgroup,            COLGROUP
 command,             COMMAND
@@ -71,6 +72,7 @@ h4,                  H4
 h5,                  H5
 h6,                  H6
 head,                HEAD
+header,              HEADER
 hr,                  HR
 html,                HTML
 i,                   I
@@ -79,9 +81,11 @@ image,               IMAGE
 img,                 IMG
 input,               INPUT
 isindex,             ISINDEX
+label,               LABEL
 li,                  LI
 link,                LINK
 listing,             LISTING
+main,                MAIN
 malignmark,          MALIGNMARK
 marquee,             MARQUEE
 math,                MATH
@@ -93,6 +97,7 @@ mn,                  MN
 mo,                  MO
 ms,                  MS
 mtext,               MTEXT
+nav,                 NAV
 nobr,                NOBR
 noembed,             NOEMBED
 noframes,            NOFRAMES
@@ -106,16 +111,21 @@ p,                   P
 param,               PARAM
 plaintext,           PLAINTEXT
 pre,                 PRE
+ruby,                RUBY
 s,                   S
 script,              SCRIPT
+section,             SECTION
 select,              SELECT
 small,               SMALL
 source,              SOURCE
 spacer,              SPACER
+span,                SPAN
 strike,              STRIKE
 strong,              STRONG
 style,               STYLE
+sub,                 SUB
 summary,             SUMMARY
+sup,                 SUP
 svg,                 SVG
 table,               TABLE
 tbody,               TBODY
@@ -130,5 +140,6 @@ track,               TRACK
 tt,                  TT
 u,                   U
 ul,                  UL
+var,                 VAR
 wbr,                 WBR
 xmp,                 XMP
