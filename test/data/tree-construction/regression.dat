@@ -129,3 +129,33 @@
 |     <picture>
 |       <source>
 |       <img>
+
+#data
+<div><nav><div>a</nav></div><div id=x>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <div>
+|       <nav>
+|         <div>
+|           "a"
+|     <div>
+|       id="x"
+
+#data
+<ruby>x<rp>(</rp><rt>y</rt><rp>)</rp></ruby>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <ruby>
+|       "x"
+|       <rp>
+|         "("
+|       <rt>
+|         "y"
+|       <rp>
+|         ")"

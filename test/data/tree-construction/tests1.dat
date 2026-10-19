@@ -1242,7 +1242,8 @@ Line: 1 Col: 49 Unexpected end tag (code). Ignored.
 |     <strike>
 |       <code>
 |     <code>
-|       <strike>
+|       <code>
+|         <strike>
 
 #data
 <title><meta></title><link><title><meta></title>
