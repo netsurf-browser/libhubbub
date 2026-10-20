@@ -47,7 +47,6 @@ typedef struct formatting_list_entry
 typedef struct hubbub_treebuilder_context
 {
 	insertion_mode mode;		/**< The current insertion mode */
-	insertion_mode second_mode;	/**< The secondary insertion mode */
 
 #define ELEMENT_STACK_CHUNK 128
 	element_context *element_stack;	/**< Stack of open elements */
@@ -82,6 +81,9 @@ typedef struct hubbub_treebuilder_context
 					* be foster parented */
 
 	bool frameset_ok;		/**< Whether to process a frameset */
+
+	bool force_native;		/**< Whether to forcibly process a
+					  * token in native mode */
 } hubbub_treebuilder_context;
 
 /**
@@ -143,7 +145,9 @@ hubbub_error element_stack_remove(hubbub_treebuilder *treebuilder,
 		void **removed);
 uint32_t current_table(hubbub_treebuilder *treebuilder);
 element_type current_node(hubbub_treebuilder *treebuilder);
+hubbub_ns current_ns(hubbub_treebuilder *treebuilder);
 element_type prev_node(hubbub_treebuilder *treebuilder);
+hubbub_ns prev_ns(hubbub_treebuilder *treebuilder);
 
 hubbub_error formatting_list_append(hubbub_treebuilder *treebuilder,
 		hubbub_ns ns, element_type type, void *node, 
@@ -163,6 +167,21 @@ hubbub_error formatting_list_replace(hubbub_treebuilder *treebuilder,
 		hubbub_ns *ons, element_type *otype, void **onode, 
 		uint32_t *ostack_index);
 
+static inline bool mathml_text_integration_point(hubbub_ns ns,
+		element_type type)
+{
+	return ns == HUBBUB_NS_MATHML &&
+			(type == MI || type == MO || type == MN ||
+			 type == MS || type == MTEXT);
+}
+
+static inline bool html_integration_point(hubbub_ns ns, element_type type)
+{
+	/** \todo: annotation-xml with HTMLish @encoding */
+	return ns == HUBBUB_NS_SVG &&
+			(type == FOREIGNOBJECT || type == DESC ||
+			 type == TITLE);
+}
 /* in_foreign_content.c */
 void adjust_mathml_attributes(hubbub_treebuilder *treebuilder, hubbub_tag *tag);
 void adjust_svg_attributes(hubbub_treebuilder *treebuilder,

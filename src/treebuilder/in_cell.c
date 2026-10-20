@@ -21,7 +21,7 @@
  */
 static inline void close_cell(hubbub_treebuilder *treebuilder)
 {
-	hubbub_ns ns;
+	hubbub_ns ns = HUBBUB_NS_NULL;
 	element_type otype = UNKNOWN;
 	void *node;
 
@@ -38,7 +38,7 @@ static inline void close_cell(hubbub_treebuilder *treebuilder)
 	close_implied_end_tags(treebuilder, UNKNOWN);
 	/** \todo parse error */
 
-	while (otype != type) {
+	while (ns != HUBBUB_NS_HTML || otype != type) {
 		element_stack_pop(treebuilder, &ns, &otype, &node);
 
 		treebuilder->tree_handler->unref_node(
@@ -90,14 +90,14 @@ hubbub_error handle_in_cell(hubbub_treebuilder *treebuilder,
 
 		if (type == TH || type == TD) {
 			if (element_in_scope(treebuilder, type, true)) {
-				hubbub_ns ns;
+				hubbub_ns ns = HUBBUB_NS_NULL;
 				element_type otype = UNKNOWN;
 				void *node;
 
 				close_implied_end_tags(treebuilder, UNKNOWN);
 				/** \todo parse error */
 
-				while (otype != type) {
+				while (ns != HUBBUB_NS_HTML || otype != type) {
 					element_stack_pop(treebuilder,
 							&ns, &otype, &node);
 

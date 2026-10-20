@@ -51,7 +51,8 @@ hubbub_error handle_in_select(hubbub_treebuilder *treebuilder,
 			/* Process as if "in body" */
 			err = handle_in_body(treebuilder, token);
 		} else if (type == OPTION) {
-			if (current_node(treebuilder) == OPTION) {
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == OPTION) {
 				element_stack_pop(treebuilder, &ns, &otype,
 						&node);
 
@@ -63,7 +64,8 @@ hubbub_error handle_in_select(hubbub_treebuilder *treebuilder,
 			err = insert_element(treebuilder, &token->data.tag, 
 					true);
 		} else if (type == OPTGROUP) {
-			if (current_node(treebuilder) == OPTION) {
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == OPTION) {
 				element_stack_pop(treebuilder, &ns, &otype,
 						&node);
 
@@ -72,7 +74,8 @@ hubbub_error handle_in_select(hubbub_treebuilder *treebuilder,
 						node);
 			}
 
-			if (current_node(treebuilder) == OPTGROUP) {
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == OPTGROUP) {
 				element_stack_pop(treebuilder, &ns, &otype,
 						&node);
 
@@ -110,7 +113,10 @@ hubbub_error handle_in_select(hubbub_treebuilder *treebuilder,
 				&token->data.tag.name);
 
 		if (type == OPTGROUP) {
-			if (current_node(treebuilder) == OPTION &&
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == OPTION &&
+					prev_ns(treebuilder) ==
+						HUBBUB_NS_HTML &&
 					prev_node(treebuilder) == OPTGROUP) {
 				element_stack_pop(treebuilder, &ns, &otype,
 						&node);
@@ -120,7 +126,8 @@ hubbub_error handle_in_select(hubbub_treebuilder *treebuilder,
 						node);
 			}
 
-			if (current_node(treebuilder) == OPTGROUP) {
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == OPTGROUP) {
 				element_stack_pop(treebuilder, &ns, &otype,
 						&node);
 
@@ -131,7 +138,8 @@ hubbub_error handle_in_select(hubbub_treebuilder *treebuilder,
 				/** \todo parse error */
 			}
 		} else if (type == OPTION) {
-			if (current_node(treebuilder) == OPTION) {
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == OPTION) {
 				element_stack_pop(treebuilder, &ns, &otype,
 						&node);
 

@@ -190,6 +190,54 @@ hubbub_error hubbub_treebuilder_setopt(hubbub_treebuilder *treebuilder,
 	return HUBBUB_OK;
 }
 
+static bool is_foreign_content(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token)
+{
+	hubbub_ns cur_node_ns;
+	element_type cur_node;
+	bool is_native = false;
+
+	assert((signed) treebuilder->context.current_node >= 0);
+
+	cur_node_ns = treebuilder->context.element_stack[
+			treebuilder->context.current_node].ns;
+	cur_node = treebuilder->context.element_stack[
+			treebuilder->context.current_node].type;
+
+	if (treebuilder->context.force_native) {
+		is_native = true;
+	} else if (treebuilder->context.current_node == 0 &&
+			cur_node == UNINITIALIZED) {
+		/* Stack empty */
+		is_native = true;
+	} else if (cur_node_ns == HUBBUB_NS_HTML ||
+			token->type == HUBBUB_TOKEN_EOF) {
+		is_native = true;
+	} else if (token->type == HUBBUB_TOKEN_START_TAG ||
+			token->type == HUBBUB_TOKEN_CHARACTER) {
+		if (html_integration_point(cur_node_ns, cur_node)) {
+			is_native = true;
+		} else if (token->type == HUBBUB_TOKEN_CHARACTER &&
+				mathml_text_integration_point(cur_node_ns,
+					cur_node)) {
+			is_native = true;
+		} else if (token->type == HUBBUB_TOKEN_START_TAG &&
+				cur_node_ns == HUBBUB_NS_MATHML) {
+			element_type type = element_type_from_name(treebuilder,
+					&token->data.tag.name);
+
+			is_native = (
+				(cur_node == ANNOTATION_XML && type == SVG) ||
+				(type != MGLYPH && type != MALIGNMARK &&
+					mathml_text_integration_point(
+						cur_node_ns, cur_node))
+			);
+		}
+	}
+
+	return is_native == false;
+}
+
 /**
  * Handle tokeniser emitting a token
  *
@@ -208,6 +256,19 @@ hubbub_error hubbub_treebuilder_token_handler(const hubbub_token *token,
 		return HUBBUB_OK;
 
 	assert((signed) treebuilder->context.current_node >= 0);
+
+	if (token->type == HUBBUB_TOKEN_START_TAG ||
+			token->type == HUBBUB_TOKEN_END_TAG) {
+		/* Elements from the tokeniser must have a namespace */
+		assert(token->data.tag.ns != HUBBUB_NS_NULL);
+	}
+
+	if (is_foreign_content(treebuilder, token)) {
+#ifndef NDEBUG
+		printf("IN_FOREIGN_CONTENT\n");
+#endif
+		return handle_in_foreign_content(treebuilder, token);
+	}
 
 /* A slightly nasty debugging hook, but very useful */
 #ifdef NDEBUG
@@ -265,9 +326,6 @@ hubbub_error hubbub_treebuilder_token_handler(const hubbub_token *token,
 			break;
 		mode(IN_SELECT_IN_TABLE)
 			err = handle_in_select_in_table(treebuilder, token);
-			break;
-		mode(IN_FOREIGN_CONTENT)
-			err = handle_in_foreign_content(treebuilder, token);
 			break;
 		mode(AFTER_BODY)
 			err = handle_after_body(treebuilder, token);
@@ -447,22 +505,32 @@ uint32_t element_in_scope(hubbub_treebuilder *treebuilder,
 		element_type node_type =
 				treebuilder->context.element_stack[node].type;
 
-		if (node_type == type)
+		if (node_ns == HUBBUB_NS_HTML && node_type == type)
 			return node;
 
-		if (node_type == TABLE)
+		if (node_ns == HUBBUB_NS_HTML && node_type == TABLE)
 			break;
 
-		/* The list of element types given in the spec here are the
+		if (in_table)
+			continue;
+
+		/* The list of HTML element types given in the spec here are the
 		 * scoping elements excluding TABLE and HTML. TABLE is handled
 		 * in the previous conditional and HTML should only occur
 		 * as the first node in the stack, which is never processed
 		 * in this loop. */
-		if (!in_table && (is_scoping_element(node_type) ||
-				(node_type == FOREIGNOBJECT &&
-						node_ns == HUBBUB_NS_SVG))) {
+		if (node_ns == HUBBUB_NS_HTML && is_scoping_element(node_type))
 			break;
-		}
+		if (node_ns == HUBBUB_NS_MATHML &&
+				(node_type == MI || node_type == MO ||
+				node_type == MN || node_type == MS ||
+				node_type == MTEXT ||
+				node_type == ANNOTATION_XML))
+			break;
+		if (node_ns == HUBBUB_NS_SVG &&
+				(node_type == FOREIGNOBJECT ||
+				 node_type == DESC || node_type == TITLE))
+			break;
 	}
 
 	return 0;
@@ -486,6 +554,9 @@ hubbub_error reconstruct_active_formatting_list(hubbub_treebuilder *treebuilder)
 	entry = treebuilder->context.formatting_list_end;
 
 	/* Assumption: HTML and TABLE elements are not inserted into the list */
+	assert(entry->details.ns == HUBBUB_NS_HTML);
+	assert(entry->details.type != TABLE);
+	assert(entry->details.type != HTML);
 	if (is_scoping_element(entry->details.type) || entry->stack_index != 0)
 		return HUBBUB_OK;
 
@@ -518,6 +589,7 @@ hubbub_error reconstruct_active_formatting_list(hubbub_treebuilder *treebuilder)
 			goto cleanup;
 
 		foster = treebuilder->context.in_table_foster &&
+				current_ns(treebuilder) == HUBBUB_NS_HTML &&
 				(type == TABLE || type == TBODY ||
 					type == TFOOT || type == THEAD ||
 					type == TR);
@@ -659,6 +731,7 @@ void clear_active_formatting_list_to_marker(hubbub_treebuilder *treebuilder)
 		void *node;
 		uint32_t stack_index;
 
+		assert(entry->details.ns == HUBBUB_NS_HTML);
 		if (is_scoping_element(entry->details.type))
 			done = true;
 
@@ -690,12 +763,15 @@ hubbub_error insert_element(hubbub_treebuilder *treebuilder,
 	hubbub_error error;
 	void *node, *appended;
 
+	/* All elements must be created in a namespace */
+	assert(tag->ns != HUBBUB_NS_NULL);
 	error = treebuilder->tree_handler->create_element(
 			treebuilder->tree_handler->ctx, tag, &node);
 	if (error != HUBBUB_OK)
 		return error;
 
 	if (treebuilder->context.in_table_foster &&
+			current_ns(treebuilder) == HUBBUB_NS_HTML &&
 			(type == TABLE || type == TBODY || type == TFOOT ||
 			type == THEAD || type == TR)) {
 		error = aa_insert_into_foster_parent(treebuilder, node,
@@ -717,7 +793,7 @@ hubbub_error insert_element(hubbub_treebuilder *treebuilder,
 
 	type = element_type_from_name(treebuilder, &tag->name);
 	if (treebuilder->context.form_element != NULL &&
-			is_form_associated(type)) {
+			tag->ns == HUBBUB_NS_HTML && is_form_associated(type)) {
 		/* Consideration of @form is left to the client */
 		error = treebuilder->tree_handler->form_associate(
 				treebuilder->tree_handler->ctx,
@@ -763,29 +839,28 @@ hubbub_error insert_element(hubbub_treebuilder *treebuilder,
 void close_implied_end_tags(hubbub_treebuilder *treebuilder,
 		element_type except)
 {
-	element_type type;
+	hubbub_ns ns = current_ns(treebuilder);
+	element_type type = current_node(treebuilder);
 
-	type = treebuilder->context.element_stack[
-			treebuilder->context.current_node].type;
-
-	while (type == DD || type == DT || type == LI || type == OPTION ||
-			type == OPTGROUP || type == P || type == RP ||
-			type == RT) {
-		hubbub_ns ns;
+	while (ns == HUBBUB_NS_HTML &&
+			(type == DD || type == DT || type == LI ||
+			 type == OPTION || type == OPTGROUP || type == P ||
+			 type == RP || type == RT)) {
+		hubbub_ns ons;
 		element_type otype;
 		void *node;
 
 		if (except != UNKNOWN && type == except)
 			break;
 
-		element_stack_pop(treebuilder, &ns, &otype, &node);
+		element_stack_pop(treebuilder, &ons, &otype, &node);
 
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx,
 				node);
 
-		type = treebuilder->context.element_stack[
-				treebuilder->context.current_node].type;
+		ns = current_ns(treebuilder);
+		type = current_node(treebuilder);
 	}
 }
 
@@ -803,11 +878,8 @@ void reset_insertion_mode(hubbub_treebuilder *treebuilder)
 
 	for (node = treebuilder->context.current_node; node > 0; node--) {
 		if (stack[node].ns != HUBBUB_NS_HTML) {
-			treebuilder->context.mode = IN_FOREIGN_CONTENT;
-			treebuilder->context.second_mode = IN_BODY;
-			break;
+			continue;
 		}
-
 		switch (stack[node].type) {
 		case SELECT:
 			/* fragment case */
@@ -888,6 +960,7 @@ hubbub_error append_text(hubbub_treebuilder *treebuilder,
 		return error;
 
 	if (treebuilder->context.in_table_foster &&
+			current_ns(treebuilder) == HUBBUB_NS_HTML &&
 			(type == TABLE || type == TBODY || type == TFOOT ||
 			type == THEAD || type == TR)) {
 		error = aa_insert_into_foster_parent(treebuilder, text,
@@ -1031,10 +1104,11 @@ hubbub_error element_stack_pop(hubbub_treebuilder *treebuilder,
 		}
 	}
 
-	if (is_formatting_element(stack[slot].type) ||
+	if (stack[slot].ns == HUBBUB_NS_HTML &&
+			(is_formatting_element(stack[slot].type) ||
 			(is_scoping_element(stack[slot].type) &&
 			stack[slot].type != HTML &&
-			stack[slot].type != TABLE)) {
+			stack[slot].type != TABLE))) {
 		/* Find occurrences of the node we're about to pop in the list
 		 * of active formatting elements. We need to invalidate their
 		 * stack index information. */
@@ -1067,11 +1141,11 @@ hubbub_error element_stack_pop(hubbub_treebuilder *treebuilder,
 hubbub_error element_stack_pop_until(hubbub_treebuilder *treebuilder,
 		element_type type)
 {
+	hubbub_ns ns = HUBBUB_NS_NULL;
 	element_type otype = UNKNOWN;
 	void *node;
-	hubbub_ns ns;
 
-	while (otype != type) {
+	while (ns != HUBBUB_NS_HTML || otype != type) {
 		element_stack_pop(treebuilder, &ns, &otype, &node);
 
 		treebuilder->tree_handler->unref_node(
@@ -1108,10 +1182,11 @@ hubbub_error element_stack_remove(hubbub_treebuilder *treebuilder,
 	 * formatting list entry's stack index to match the
 	 * new stack location */
 	for (n = index + 1; n <= treebuilder->context.current_node; n++) {
-		if (is_formatting_element(stack[n].type) ||
+		if (stack[n].ns == HUBBUB_NS_HTML &&
+				(is_formatting_element(stack[n].type) ||
 				(is_scoping_element(stack[n].type) &&
 				stack[n].type != HTML &&
-				stack[n].type != TABLE)) {
+				stack[n].type != TABLE))) {
 			formatting_list_entry *e;
 
 			for (e = treebuilder->context.formatting_list_end;
@@ -1148,7 +1223,7 @@ uint32_t current_table(hubbub_treebuilder *treebuilder)
 
 	assert((signed) treebuilder->context.current_node >= 0);
 	for (t = treebuilder->context.current_node; t != 0; t--) {
-		if (stack[t].type == TABLE)
+		if (stack[t].ns == HUBBUB_NS_HTML && stack[t].type == TABLE)
 			return t;
 	}
 
@@ -1164,8 +1239,25 @@ uint32_t current_table(hubbub_treebuilder *treebuilder)
  */
 element_type current_node(hubbub_treebuilder *treebuilder)
 {
+	/** \todo rationalise this and current_ns */
+	/* This only works for HTML, so give up if we have anything else */
+	if (current_ns(treebuilder) != HUBBUB_NS_HTML)
+		return UNKNOWN;
+
 	return treebuilder->context.element_stack
 			[treebuilder->context.current_node].type;
+}
+
+/**
+ * Peek at the top namespace of the element stack.
+ *
+ * \param treebuilder  Treebuilder instance
+ * \return Namespace on the top of the stack
+ */
+hubbub_ns current_ns(hubbub_treebuilder *treebuilder)
+{
+	return treebuilder->context.element_stack
+			[treebuilder->context.current_node].ns;
 }
 
 /**
@@ -1176,14 +1268,32 @@ element_type current_node(hubbub_treebuilder *treebuilder)
  */
 element_type prev_node(hubbub_treebuilder *treebuilder)
 {
+	/** \todo rationalise this and prev_ns */
 	if (treebuilder->context.current_node == 0)
+		return UNKNOWN;
+
+	/* This only works for HTML, so give up if we have anything else */
+	if (prev_ns(treebuilder) != HUBBUB_NS_HTML)
 		return UNKNOWN;
 
 	return treebuilder->context.element_stack
 			[treebuilder->context.current_node - 1].type;
 }
 
+/**
+ * Peek at the namespace below the top of the element stack.
+ *
+ * \param treebuilder  Treebuilder instance
+ * \return Namespace on the element one below the top of the stack
+ */
+hubbub_ns prev_ns(hubbub_treebuilder *treebuilder)
+{
+	if (treebuilder->context.current_node == 0)
+		return HUBBUB_NS_NULL;
 
+	return treebuilder->context.element_stack
+			[treebuilder->context.current_node - 1].ns;
+}
 
 /**
  * Append an element to the end of the list of active formatting elements
@@ -1205,6 +1315,7 @@ hubbub_error formatting_list_append(hubbub_treebuilder *treebuilder,
 	if (entry == NULL)
 		return HUBBUB_NOMEM;
 
+	assert(ns == HUBBUB_NS_HTML);
 	entry->details.ns = ns;
 	entry->details.type = type;
 	entry->details.node = node;
@@ -1254,6 +1365,7 @@ hubbub_error formatting_list_insert(hubbub_treebuilder *treebuilder,
 	if (entry == NULL)
 		return HUBBUB_NOMEM;
 
+	assert(ns == HUBBUB_NS_HTML);
 	entry->details.ns = ns;
 	entry->details.type = type;
 	entry->details.node = node;
@@ -1347,6 +1459,7 @@ hubbub_error formatting_list_replace(hubbub_treebuilder *treebuilder,
 	*onode = entry->details.node;
 	*ostack_index = entry->stack_index;
 
+	assert(ns == HUBBUB_NS_HTML);
 	entry->details.ns = ns;
 	entry->details.type = type;
 	entry->details.node = node;

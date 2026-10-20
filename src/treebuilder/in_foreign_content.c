@@ -295,89 +295,84 @@ void adjust_foreign_attributes(hubbub_treebuilder *treebuilder,
 
 
 /**
- * Returns true iff there is an element in scope that has a namespace other
- * than the HTML namespace.
+ * Process a token as if in the native insertion mode
  */
-static bool element_in_scope_in_non_html_ns(hubbub_treebuilder *treebuilder)
-{
-	element_context *stack = treebuilder->context.element_stack;
-	uint32_t node;
-
-	assert((signed) treebuilder->context.current_node >= 0);
-
-	for (node = treebuilder->context.current_node; node > 0; node--) {
-		element_type node_type = stack[node].type;
-
-		/* The list of element types given in the spec here are the
-		 * scoping elements excluding TABLE and HTML. TABLE is handled
-		 * in the previous conditional and HTML should only occur
-		 * as the first node in the stack, which is never processed
-		 * in this loop. */
-		if (node_type == TABLE || is_scoping_element(node_type))
-			break;
-
-		if (stack[node].ns != HUBBUB_NS_HTML)
-			return true;
-	}
-
-	return false;
-}
-
-/**
- * Process a token as if in the secondary insertion mode.
- */
-static hubbub_error process_as_in_secondary(hubbub_treebuilder *treebuilder,
+static hubbub_error process_as_in_native(hubbub_treebuilder *treebuilder,
 		const hubbub_token *token)
 {
 	hubbub_error err;
 
-	/* Because we don't support calling insertion modes directly,
-	 * instead we set the current mode to the secondary mode,
-	 * call the token handler, and then reset the mode afterward
-	 * as long as it's unchanged, as this has the same effect */
-
-	treebuilder->context.mode = treebuilder->context.second_mode;
+	/* Force native processing of this token */
+	treebuilder->context.force_native = true;
 
 	err = hubbub_treebuilder_token_handler(token, treebuilder);
-	if (err != HUBBUB_OK) {
-		treebuilder->context.mode = IN_FOREIGN_CONTENT;
-		return err;
-	}
 
-	if (treebuilder->context.mode == treebuilder->context.second_mode)
-		treebuilder->context.mode = IN_FOREIGN_CONTENT;
+	/* Reset */
+	treebuilder->context.force_native = false;
 
-	if (treebuilder->context.mode == IN_FOREIGN_CONTENT &&
-			!element_in_scope_in_non_html_ns(treebuilder)) {
-		treebuilder->context.mode = treebuilder->context.second_mode;
-	}
-
-	return HUBBUB_OK;
+	return err;
 }
 
 /**
  * Break out of foreign content as a result of certain start tags or EOF.
  */
-static void foreign_break_out(hubbub_treebuilder *treebuilder)
+static hubbub_error foreign_break_out(hubbub_treebuilder *treebuilder,
+		const hubbub_token *token)
 {
 	element_context *stack = treebuilder->context.element_stack;
 
 	/** \todo parse error */
 
-	while (stack[treebuilder->context.current_node].ns !=
-			HUBBUB_NS_HTML) {
-		hubbub_ns ns;
-		element_type type;
-		void *node;
-
-		element_stack_pop(treebuilder, &ns, &type, &node);
-
+	assert((signed) treebuilder->context.current_node >= 0);
+	while (stack[treebuilder->context.current_node].ns != HUBBUB_NS_HTML &&
+		!mathml_text_integration_point(
+			stack[treebuilder->context.current_node].ns,
+			stack[treebuilder->context.current_node].type) &&
+		!html_integration_point(
+			stack[treebuilder->context.current_node].ns,
+			stack[treebuilder->context.current_node].type)) {
+		void *node = treebuilder->context.element_stack[
+				treebuilder->context.current_node].node;
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx,
 				node);
+		treebuilder->context.current_node--;
+		assert((signed) treebuilder->context.current_node >= 0);
 	}
 
-	treebuilder->context.mode = treebuilder->context.second_mode;
+	return process_as_in_native(treebuilder, token);
+}
+
+/**
+ * Determine if a name matches that of the given node
+ */
+static bool name_matches(hubbub_treebuilder *treebuilder,
+		const element_type type,
+		const hubbub_string *candidate,
+		const element_context *node)
+{
+	hubbub_error err;
+	hubbub_string name;
+	hubbub_tree_name_releasefunc releasefunc;
+	bool result = false;
+
+	/* Fast path: known tags */
+	if (type != UNKNOWN && node->type != UNKNOWN)
+		return node->type == type;
+
+	err = treebuilder->tree_handler->get_name(
+			treebuilder->tree_handler->ctx,
+			node->node, &name.ptr, &name.len, &releasefunc);
+	/* Treat any error as a match failure */
+	if (err == HUBBUB_OK) {
+		result = hubbub_string_match_ci(name.ptr, name.len,
+			candidate->ptr, candidate->len);
+		/* Can't do anything if the releasefunc fails */
+		(void) releasefunc(treebuilder->tree_handler->ctx,
+				name.ptr, name.len);
+	}
+
+	return result;
 }
 
 /**
@@ -395,6 +390,14 @@ hubbub_error handle_in_foreign_content(hubbub_treebuilder *treebuilder,
 	switch (token->type) {
 	case HUBBUB_TOKEN_CHARACTER:
 		err = append_text(treebuilder, &token->data.character);
+		if (token->data.character.len != 1 ||
+				(token->data.character.ptr[0] != 0x09 &&
+				 token->data.character.ptr[0] != 0x0A &&
+				 token->data.character.ptr[0] != 0x0C &&
+				 token->data.character.ptr[0] != 0x0D &&
+				 token->data.character.ptr[0] != 0x20)) {
+			treebuilder->context.frameset_ok = false;
+		}
 		break;
 	case HUBBUB_TOKEN_COMMENT:
 		err = process_comment_append(treebuilder, token,
@@ -407,26 +410,11 @@ hubbub_error handle_in_foreign_content(hubbub_treebuilder *treebuilder,
 	case HUBBUB_TOKEN_START_TAG:
 	{
 		hubbub_ns cur_node_ns = treebuilder->context.element_stack[
-				treebuilder->context.current_node].ns;
-
-		element_type cur_node = current_node(treebuilder);
+					treebuilder->context.current_node].ns;
 		element_type type = element_type_from_name(treebuilder,
 				&token->data.tag.name);
 
-		if (cur_node_ns == HUBBUB_NS_HTML ||
-			(cur_node_ns == HUBBUB_NS_MATHML &&
-				(type != MGLYPH && type != MALIGNMARK) &&
-				(cur_node == MI || cur_node == MO ||
-				cur_node == MN || cur_node == MS ||
-				cur_node == MTEXT)) ||
-			(type == SVG && (cur_node_ns == HUBBUB_NS_MATHML &&
-				cur_node == ANNOTATION_XML)) ||
-			(cur_node_ns == HUBBUB_NS_SVG &&
-				(cur_node == FOREIGNOBJECT ||
-				cur_node == DESC ||
-				cur_node == TITLE))) {
-			err = process_as_in_secondary(treebuilder, token);
-		} else if (type == B || type ==  BIG || type == BLOCKQUOTE ||
+		if (type == B || type ==  BIG || type == BLOCKQUOTE ||
 				type == BODY || type == BR || type == CENTER ||
 				type == CODE || type == DD || type == DIV ||
 				type == DL || type == DT || type == EM ||
@@ -442,8 +430,8 @@ hubbub_error handle_in_foreign_content(hubbub_treebuilder *treebuilder,
 				type == SUB || type == SUP || type == TABLE || 
 				type == TT || type == U || type == UL || 
 				type == VAR) {
-			foreign_break_out(treebuilder);
-			err = HUBBUB_REPROCESS;
+			err = foreign_break_out(treebuilder, token);
+			break;
 		} else if (type == FONT) {
 			const hubbub_tag *tag = &token->data.tag;
 			size_t i;
@@ -466,15 +454,18 @@ hubbub_error handle_in_foreign_content(hubbub_treebuilder *treebuilder,
 			}
 
 			if (i != tag->n_attributes) {
-				foreign_break_out(treebuilder);
-				err = HUBBUB_REPROCESS;
+				err = foreign_break_out(treebuilder, token);
+				break;
 			}
-		} else {
+		}
+		{
 			hubbub_tag tag = token->data.tag;
 
 			adjust_foreign_attributes(treebuilder, &tag);
 
-			if (cur_node_ns == HUBBUB_NS_SVG) {
+			if (cur_node_ns == HUBBUB_NS_MATHML) {
+				adjust_mathml_attributes(treebuilder, &tag);
+			} else if (cur_node_ns == HUBBUB_NS_SVG) {
 				adjust_svg_tagname(treebuilder, &tag);
 				adjust_svg_attributes(treebuilder, &tag);
 			}
@@ -492,11 +483,60 @@ hubbub_error handle_in_foreign_content(hubbub_treebuilder *treebuilder,
 	}
 		break;
 	case HUBBUB_TOKEN_END_TAG:
-		err = process_as_in_secondary(treebuilder, token);
+	{
+		const element_type type = element_type_from_name(treebuilder,
+				&token->data.tag.name);
+		uint32_t idx = treebuilder->context.current_node;
+		element_context *node =
+				&treebuilder->context.element_stack[idx];
+		bool in_native = false;
+
+		if (type == BR || type == P) {
+			err = foreign_break_out(treebuilder, token);
+			break;
+		}
+
+		/** \todo special handling of </svg:script> */
+
+		if (name_matches(treebuilder, type, &token->data.tag.name,
+				node) == false) {
+			/** \todo parse error */
+		}
+
+		while (idx > 0 && name_matches(treebuilder, type,
+				&token->data.tag.name, node) == false) {
+			idx--;
+			node = &treebuilder->context.element_stack[idx];
+			if (node->ns == HUBBUB_NS_HTML) {
+				in_native = true;
+				break;
+			}
+		}
+
+		if (idx == 0)
+			break;
+
+		if (in_native) {
+			assert(node->ns == HUBBUB_NS_HTML);
+			err = process_as_in_native(treebuilder, token);
+		} else {
+			assert(node->type == type);
+			while (treebuilder->context.current_node >= idx) {
+				void *node = treebuilder->context.element_stack[
+					treebuilder->context.current_node].node;
+				treebuilder->tree_handler->unref_node(
+						treebuilder->tree_handler->ctx,
+						node);
+				treebuilder->context.current_node--;
+			}
+			assert((signed) treebuilder->context.current_node >= 0);
+			assert(treebuilder->context.current_node == idx - 1);
+		}
+	}
 		break;
 	case HUBBUB_TOKEN_EOF:
-		foreign_break_out(treebuilder);
-		err = HUBBUB_REPROCESS;
+		/* EOF is never dispatched to us */
+		assert(false);
 		break;
 	}
 

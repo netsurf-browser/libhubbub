@@ -21,10 +21,12 @@
  */
 static void table_clear_stack(hubbub_treebuilder *treebuilder)
 {
+	hubbub_ns cur_ns = current_ns(treebuilder);
 	element_type cur_node = current_node(treebuilder);
 
-	while (cur_node != TBODY && cur_node != TFOOT &&
-			cur_node != THEAD && cur_node != HTML) {
+	while (cur_ns != HUBBUB_NS_HTML ||
+			(cur_node != TBODY && cur_node != TFOOT &&
+			cur_node != THEAD && cur_node != HTML)) {
 		hubbub_ns ns;
 		element_type type;
 		void *node;
@@ -35,6 +37,7 @@ static void table_clear_stack(hubbub_treebuilder *treebuilder)
 				treebuilder->tree_handler->ctx,
 				node);
 
+		cur_ns = current_ns(treebuilder);
 		cur_node = current_node(treebuilder);
 	}
 

@@ -22,17 +22,18 @@
  */
 static inline void clear_stack_table_context(hubbub_treebuilder *treebuilder)
 {
-	hubbub_ns ns;
+	hubbub_ns ns = current_ns(treebuilder);
 	element_type type = current_node(treebuilder);
 	void *node;
 
-	while (type != TABLE && type != HTML) {
+	while (ns != HUBBUB_NS_HTML || (type != TABLE && type != HTML)) {
 		element_stack_pop(treebuilder, &ns, &type, &node);
 
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx,
 				node);
 
+		ns = current_ns(treebuilder);
 		type = current_node(treebuilder);
 	}
 }

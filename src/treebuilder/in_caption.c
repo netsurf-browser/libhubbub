@@ -76,7 +76,7 @@ hubbub_error handle_in_caption(hubbub_treebuilder *treebuilder,
 	}
 
 	if (handled || err == HUBBUB_REPROCESS) {
-		hubbub_ns ns;
+		hubbub_ns ns = HUBBUB_NS_NULL;
 		element_type otype = UNKNOWN;
 		void *node;
 
@@ -84,7 +84,7 @@ hubbub_error handle_in_caption(hubbub_treebuilder *treebuilder,
 
 		close_implied_end_tags(treebuilder, UNKNOWN);
 
-		while (otype != CAPTION) {
+		while (ns != HUBBUB_NS_HTML || otype != CAPTION) {
 			/** \todo parse error */
 
 			element_stack_pop(treebuilder, &ns, &otype,	&node);

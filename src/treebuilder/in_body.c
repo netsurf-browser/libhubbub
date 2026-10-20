@@ -159,14 +159,17 @@ hubbub_error handle_in_body(hubbub_treebuilder *treebuilder,
 	case HUBBUB_TOKEN_EOF:
 		for (i = treebuilder->context.current_node; 
 				i > 0; i--) {
+			hubbub_ns ns = treebuilder->context.element_stack[i].ns;
 			element_type type = 
 				treebuilder->context.element_stack[i].type;
 
-			if (!(type == DD || type == DT || type == LI ||
-					type == P || type == TBODY || 
-					type == TD || type == TFOOT ||
-					type == TH || type == THEAD ||
-					type == TR || type == BODY)) {
+			if (ns != HUBBUB_NS_HTML ||
+					!(type == DD || type == DT ||
+					type == LI || type == P ||
+					type == TBODY || type == TD ||
+					type == TFOOT || type == TH ||
+					type == THEAD || type == TR ||
+					type == BODY)) {
 				/** \todo parse error */
 				break;
 			}
@@ -389,11 +392,6 @@ hubbub_error process_start_tag(hubbub_treebuilder *treebuilder,
 			/** \todo ack sc flag */
 		} else {
 			err = insert_element(treebuilder, &tag, true);
-			if (err == HUBBUB_OK) {
-				treebuilder->context.second_mode =
-						treebuilder->context.mode;
-				treebuilder->context.mode = IN_FOREIGN_CONTENT;
-			}
 		}
 	} else if (type == CAPTION || type == COL || type == COLGROUP ||
 			type == FRAME || type == HEAD || type == TBODY ||
@@ -498,6 +496,13 @@ hubbub_error process_html_in_body(hubbub_treebuilder *treebuilder,
 			token->data.tag.n_attributes);
 }
 
+static bool second_node_is_body(hubbub_treebuilder *treebuilder)
+{
+	assert(treebuilder->context.current_node >= 1);
+	return treebuilder->context.element_stack[1].ns == HUBBUB_NS_HTML &&
+			treebuilder->context.element_stack[1].type == BODY;
+}
+
 /**
  * Process a body start tag as if in "in body"
  *
@@ -510,7 +515,7 @@ hubbub_error process_body_in_body(hubbub_treebuilder *treebuilder,
 	/** \todo parse error */
 
 	if (treebuilder->context.current_node < 1 || 
-			treebuilder->context.element_stack[1].type != BODY)
+			!second_node_is_body(treebuilder))
 		return HUBBUB_OK;
 
 	return treebuilder->tree_handler->add_attributes(
@@ -534,7 +539,7 @@ hubbub_error process_frameset_in_body(hubbub_treebuilder *treebuilder,
 	/** \todo parse error */
 
 	if (treebuilder->context.current_node < 1 ||
-			treebuilder->context.element_stack[1].type != BODY)
+			!second_node_is_body(treebuilder))
 		return HUBBUB_OK;
 
 	if (treebuilder->context.frameset_ok == false)
@@ -585,6 +590,7 @@ hubbub_error process_hN_in_body(hubbub_treebuilder *treebuilder,
 		const hubbub_token *token)
 {
 	hubbub_error err;
+	hubbub_ns ns;
 	element_type type;
 
 	if (element_in_scope(treebuilder, P, false)) {
@@ -593,18 +599,20 @@ hubbub_error process_hN_in_body(hubbub_treebuilder *treebuilder,
 			return err;
 	}
 
-	type = treebuilder->context.element_stack[
-			treebuilder->context.current_node].type;
+	/* The element stack may be modified above,
+	 * so capture the top entry's information now. */
+	ns = current_ns(treebuilder);
+	type = current_node(treebuilder);
 
-	if (type == H1 || type == H2 || type == H3 || type == H4 ||
-			type == H5 || type == H6) {
-		hubbub_ns ns;
+	if (ns == HUBBUB_NS_HTML && (type == H1 || type == H2 || type == H3 ||
+				type == H4 || type == H5 || type == H6)) {
+		hubbub_ns ons;
 		element_type otype;
 		void *node;
 
 		/** \todo parse error */
 
-		err = element_stack_pop(treebuilder, &ns, &otype, &node);
+		err = element_stack_pop(treebuilder, &ons, &otype, &node);
 		assert(err == HUBBUB_OK);
 
 		treebuilder->tree_handler->unref_node(
@@ -678,25 +686,26 @@ hubbub_error process_dd_dt_li_in_body(hubbub_treebuilder *treebuilder,
 
 	/* Find last LI/(DD,DT) on stack, if any */
 	for (node = treebuilder->context.current_node; node > 0; node--) {
+		hubbub_ns nns = stack[node].ns;
 		element_type ntype = stack[node].type;
 
-		if (type == LI && ntype == LI)
+		if (type == LI && nns == HUBBUB_NS_HTML && ntype == LI)
 			break;
 
-		if (((type == DD || type == DT) && 
+		if (((type == DD || type == DT) && nns == HUBBUB_NS_HTML &&
 				(ntype == DD || ntype == DT)))
 			break;
 
-		if (!is_formatting_element(ntype) &&
+		if (nns != HUBBUB_NS_HTML || (!is_formatting_element(ntype) &&
 				!is_phrasing_element(ntype) &&
 				ntype != ADDRESS && 
-				ntype != DIV)
+				ntype != DIV))
 			break;
 	}
 
 	/* If we found one, then pop all nodes up to and including it */
-	if (stack[node].type == LI || stack[node].type == DD ||
-			stack[node].type == DT) {
+	if (stack[node].ns == HUBBUB_NS_HTML && (stack[node].type == LI ||
+			stack[node].type == DD || stack[node].type == DT)) {
 		/* Check that we're only popping one node 
 		 * and emit a parse error if not */
 		if (treebuilder->context.current_node > node) {
@@ -1413,15 +1422,17 @@ hubbub_error process_0body_in_body(hubbub_treebuilder *treebuilder)
 
 		for (node = treebuilder->context.current_node; 
 				node > 0; node--) {
+			hubbub_ns nns = stack[node].ns;
 			element_type ntype = stack[node].type;
 
-			if (ntype != DD && ntype != DT && ntype != LI && 
+			if (nns != HUBBUB_NS_HTML || (ntype != DD &&
+					ntype != DT && ntype != LI &&
 					ntype != OPTGROUP && ntype != OPTION &&
 					ntype != P && ntype != RP && 
 					ntype != RT && ntype != TBODY &&
 					ntype != TD && ntype != TFOOT &&
 					ntype != TH && ntype != THEAD &&
-					ntype != TR && ntype != BODY) {
+					ntype != TR && ntype != BODY)) {
 				/** \todo parse error */
 			}
 		}
@@ -1448,22 +1459,23 @@ hubbub_error process_0container_in_body(hubbub_treebuilder *treebuilder,
 		/** \todo parse error */
 	} else {
 		uint32_t popped = 0;
+		hubbub_ns ons;
 		element_type otype;
 
 		close_implied_end_tags(treebuilder, UNKNOWN);
 
 		do {
-			hubbub_ns ns;
 			void *node;
 
-			element_stack_pop(treebuilder, &ns, &otype, &node);
+			element_stack_pop(treebuilder, &ons, &otype, &node);
 
 			treebuilder->tree_handler->unref_node(
 					treebuilder->tree_handler->ctx,
 					node);
 
 			popped++;
-		} while (otype != type);
+		} while (ons != HUBBUB_NS_HTML || otype != type);
+
 
 		if (popped > 1) {
 			/** \todo parse error */
@@ -1529,8 +1541,8 @@ hubbub_error process_0p_in_body(hubbub_treebuilder *treebuilder)
 	hubbub_error err = HUBBUB_OK;
 	uint32_t popped = 0;
 
-	if (treebuilder->context.element_stack[
-			treebuilder->context.current_node].type != P) {
+	if (current_ns(treebuilder) != HUBBUB_NS_HTML ||
+			current_node(treebuilder) != P) {
 		/** \todo parse error */
 	}
 
@@ -1585,23 +1597,23 @@ hubbub_error process_0dd_dt_li_in_body(hubbub_treebuilder *treebuilder,
 		/** \todo parse error */
 	} else {
 		uint32_t popped = 0;
+		hubbub_ns ons;
 		element_type otype;
 
 		close_implied_end_tags(treebuilder, type);
 
 		do {
-			hubbub_ns ns;
 			void *node;
 
 			element_stack_pop(treebuilder, 
-					&ns, &otype, &node);
+					&ons, &otype, &node);
 
 			treebuilder->tree_handler->unref_node(
 					treebuilder->tree_handler->ctx,
 					node);
 
 			popped++;
-		} while (otype != type);
+		} while (ons != HUBBUB_NS_HTML || otype != type);
 
 		if (popped > 1) {
 			/** \todo parse error */
@@ -1630,24 +1642,24 @@ hubbub_error process_0h_in_body(hubbub_treebuilder *treebuilder,
 			element_in_scope(treebuilder, H5, false) ||
 			element_in_scope(treebuilder, H6, false)) {
 		uint32_t popped = 0;
+		hubbub_ns ons;
 		element_type otype;
 
 		close_implied_end_tags(treebuilder, UNKNOWN);
 
 		do {
-			hubbub_ns ns;
 			void *node;
 
-			element_stack_pop(treebuilder, &ns, &otype, &node);
+			element_stack_pop(treebuilder, &ons, &otype, &node);
 
 			treebuilder->tree_handler->unref_node(
 					treebuilder->tree_handler->ctx,
 					node);
 
 			popped++;
-		} while (otype != H1 && otype != H2 &&
-				otype != H3 && otype != H4 &&
-				otype != H5 && otype != H6);
+		} while (ons != HUBBUB_NS_HTML || (otype != H1 &&
+				otype != H2 && otype != H3 && otype != H4 &&
+				otype != H5 && otype != H6));
 
 		if (popped > 1) {
 			/** \todo parse error */
@@ -1696,6 +1708,7 @@ hubbub_error process_0presentational_in_body(hubbub_treebuilder *treebuilder,
 		if (err == HUBBUB_OK)
 			return err;
 
+		assert(entry->details.ns == HUBBUB_NS_HTML);
 		assert(entry->details.type == type);
 
 		/* Take a copy of the stack index for use
@@ -1724,11 +1737,12 @@ hubbub_error process_0presentational_in_body(hubbub_treebuilder *treebuilder,
 			return err;
 
 		/* 7 */
-		if (stack[common_ancestor].type == TABLE ||
+		if (stack[common_ancestor].ns == HUBBUB_NS_HTML &&
+				(stack[common_ancestor].type == TABLE ||
 				stack[common_ancestor].type == TBODY ||
 				stack[common_ancestor].type == TFOOT ||
 				stack[common_ancestor].type == THEAD ||
-				stack[common_ancestor].type == TR) {
+				stack[common_ancestor].type == TR)) {
 			err = aa_insert_into_foster_parent(treebuilder,
 					stack[last_node].node, &reparented);
 		} else {
@@ -1823,7 +1837,9 @@ hubbub_error process_0presentational_in_body(hubbub_treebuilder *treebuilder,
 
 		/* Now, in the gap after furthest block,
 		 * we insert an entry for clone */
+		stack[furthest_block + 1].ns = entry->details.ns;
 		stack[furthest_block + 1].type = entry->details.type;
+		stack[furthest_block + 1].tainted = entry->details.tainted;
 		stack[furthest_block + 1].node = clone_appended;
 
 		/* 11 */
@@ -1915,6 +1931,9 @@ formatting_list_entry *aa_find_formatting_element(
 			entry != NULL; entry = entry->prev) {
 
 		/* Assumption: HTML and TABLE elements are not in the list */
+		assert(entry->details.ns == HUBBUB_NS_HTML);
+		assert(entry->details.type != TABLE);
+		assert(entry->details.type != HTML);
 		if (is_scoping_element(entry->details.type) ||
 				entry->details.type == type)
 			break;
@@ -1944,9 +1963,11 @@ hubbub_error aa_find_furthest_block(hubbub_treebuilder *treebuilder,
 	uint32_t fb;
 
 	for (fb = fe_index + 1; fb <= treebuilder->context.current_node; fb++) {
+		hubbub_ns ns = treebuilder->context.element_stack[fb].ns;
 		element_type type = treebuilder->context.element_stack[fb].type;
 
-		if (!(is_phrasing_element(type) || is_formatting_element(type)))
+		if (ns == HUBBUB_NS_HTML && !(is_phrasing_element(type) ||
+				is_formatting_element(type)))
 			break;
 	}
 
@@ -2144,10 +2165,11 @@ hubbub_error aa_remove_element_stack_item(hubbub_treebuilder *treebuilder,
 	 * formatting list entry's stack index to match the
 	 * new stack location */
 	for (n = index + 1; n <= limit; n++) {
-		if (is_formatting_element(stack[n].type) ||
+		if (stack[n].ns == HUBBUB_NS_HTML &&
+				(is_formatting_element(stack[n].type) ||
 				(is_scoping_element(stack[n].type) &&
 				stack[n].type != HTML &&
-				stack[n].type != TABLE)) {
+				stack[n].type != TABLE))) {
 			formatting_list_entry *e;
 
 			for (e = treebuilder->context.formatting_list_end;
@@ -2306,22 +2328,22 @@ hubbub_error process_0applet_button_marquee_object_in_body(
 		/** \todo parse error */
 	} else {
 		uint32_t popped = 0;
+		hubbub_ns ons;
 		element_type otype;
 
 		close_implied_end_tags(treebuilder, UNKNOWN);
 
 		do {
-			hubbub_ns ns;
 			void *node;
 
-			element_stack_pop(treebuilder, &ns, &otype, &node);
+			element_stack_pop(treebuilder, &ons, &otype, &node);
 
 			treebuilder->tree_handler->unref_node(
 					treebuilder->tree_handler->ctx,
 					node);
 
 			popped++;
-		} while (otype != type);
+		} while (ons != HUBBUB_NS_HTML || otype != type);
 
 		if (popped > 1) {
 			/** \todo parse error */
@@ -2374,7 +2396,8 @@ hubbub_error process_0generic_in_body(hubbub_treebuilder *treebuilder,
 	uint32_t node = treebuilder->context.current_node;
 
 	do {
-		if (stack[node].type == type) {
+		if (stack[node].ns == HUBBUB_NS_HTML &&
+				stack[node].type == type) {
 			uint32_t popped = 0;
 			element_type otype;
 
@@ -2393,7 +2416,7 @@ hubbub_error process_0generic_in_body(hubbub_treebuilder *treebuilder,
 
 				popped++;
 
-				if (otype == type)
+				if (ns == HUBBUB_NS_HTML && otype == type)
 					break;
 			}
 
@@ -2402,8 +2425,9 @@ hubbub_error process_0generic_in_body(hubbub_treebuilder *treebuilder,
 			}
 
 			break;
-		} else if (!is_formatting_element(stack[node].type) && 
-				!is_phrasing_element(stack[node].type)) {
+		} else if (stack[node].ns != HUBBUB_NS_HTML ||
+				(!is_formatting_element(stack[node].type) &&
+				!is_phrasing_element(stack[node].type))) {
 			/** \todo parse error */
 			break;
 		}

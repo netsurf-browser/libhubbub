@@ -75,7 +75,8 @@ hubbub_error handle_in_frameset(hubbub_treebuilder *treebuilder,
 			void *node;
 
 			/* fragment case -- ignore */
-			if (current_node(treebuilder) == HTML) {
+			if (current_ns(treebuilder) == HUBBUB_NS_HTML &&
+					current_node(treebuilder) == HTML) {
 				/** \todo parse error */
 				break;
 			}
@@ -86,7 +87,8 @@ hubbub_error handle_in_frameset(hubbub_treebuilder *treebuilder,
 					treebuilder->tree_handler->ctx,
 					node);
 
-			if (current_node(treebuilder) != FRAMESET) {
+			if (current_ns(treebuilder) != HUBBUB_NS_HTML ||
+					current_node(treebuilder) != FRAMESET) {
 				treebuilder->context.mode = AFTER_FRAMESET;
 			}
 		} else {
