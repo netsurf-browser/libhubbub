@@ -97,8 +97,6 @@ hubbub_error handle_in_row(hubbub_treebuilder *treebuilder,
 			if (err != HUBBUB_OK)
 				return err;
 
-			treebuilder->context.mode = IN_CELL;
-
 			/* ref node for formatting list */
 			treebuilder->tree_handler->ref_node(
 				treebuilder->tree_handler->ctx, 
@@ -123,8 +121,20 @@ hubbub_error handle_in_row(hubbub_treebuilder *treebuilder,
 				element_stack_pop(treebuilder, &ns, &type, 
 						&node);
 
+				/* Unref twice (once for stack, once for
+				 * formatting list) */
+				treebuilder->tree_handler->unref_node(
+						treebuilder->tree_handler->ctx,
+						node);
+
+				treebuilder->tree_handler->unref_node(
+						treebuilder->tree_handler->ctx,
+						node);
+
 				return err;
 			}
+
+			treebuilder->context.mode = IN_CELL;
 		} else if (type == CAPTION || type == COL ||
 				type == COLGROUP || type == TBODY ||
 				type == TFOOT || type == THEAD || type == TR) {

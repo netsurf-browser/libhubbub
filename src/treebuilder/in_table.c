@@ -109,6 +109,11 @@ hubbub_error handle_in_table(hubbub_treebuilder *treebuilder,
 		if (type == CAPTION) {
 			clear_stack_table_context(treebuilder);
 
+			err = insert_element(treebuilder, &token->data.tag,
+					true);
+			if (err != HUBBUB_OK)
+				return err;
+
 			treebuilder->tree_handler->ref_node(
 				treebuilder->tree_handler->ctx,
 				treebuilder->context.element_stack[
@@ -120,29 +125,25 @@ hubbub_error handle_in_table(hubbub_treebuilder *treebuilder,
 					treebuilder->context.current_node].node,
 					treebuilder->context.current_node);
 			if (err != HUBBUB_OK) {
-				treebuilder->tree_handler->unref_node(
-					treebuilder->tree_handler->ctx,
-					treebuilder->context.element_stack[
-					treebuilder->context.current_node].node);
-
-				return err;
-			}
-
-			err = insert_element(treebuilder, &token->data.tag, 
-					true);
-			if (err != HUBBUB_OK) {
 				hubbub_ns ns;
 				element_type type;
 				void *node;
-				uint32_t index;
 
-				formatting_list_remove(treebuilder,
-					treebuilder->context.formatting_list_end,
-					&ns, &type, &node, &index);
+				remove_node_from_dom(treebuilder,
+					treebuilder->context.element_stack[
+					treebuilder->context.current_node].node);
+				element_stack_pop(treebuilder, &ns, &type,
+						&node);
+
+				/* Unref twice (once for stack, once for
+				 * formatting list) */
+				treebuilder->tree_handler->unref_node(
+						treebuilder->tree_handler->ctx,
+						node);
 
 				treebuilder->tree_handler->unref_node(
-					treebuilder->tree_handler->ctx,
-					node);
+						treebuilder->tree_handler->ctx,
+						node);
 
 				return err;
 			}
