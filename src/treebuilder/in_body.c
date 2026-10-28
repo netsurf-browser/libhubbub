@@ -793,11 +793,13 @@ hubbub_error process_a_in_body(hubbub_treebuilder *treebuilder,
 		if (entry2 == entry && entry2->details.node == node) {
 			hubbub_ns ons;
 			element_type otype;
+			bool otainted;
 			void *onode;
 			uint32_t oindex;
 
 			err = formatting_list_remove(treebuilder, entry,
-					&ons, &otype, &onode, &oindex);
+					&ons, &otype, &otainted, &onode,
+					&oindex);
 			assert(err == HUBBUB_OK);
 
 			treebuilder->tree_handler->unref_node(
@@ -834,7 +836,7 @@ hubbub_error process_a_in_body(hubbub_treebuilder *treebuilder,
 		treebuilder->context.element_stack[
 		treebuilder->context.current_node].node);
 
-	err = formatting_list_append(treebuilder, token->data.tag.ns, A, 
+	err = formatting_list_append(treebuilder, token->data.tag.ns, A, false,
 		treebuilder->context.element_stack[
 			treebuilder->context.current_node].node, 
 		treebuilder->context.current_node);
@@ -888,7 +890,7 @@ hubbub_error process_presentational_in_body(hubbub_treebuilder *treebuilder,
 		treebuilder->context.current_node].node);
 
 	err = formatting_list_append(treebuilder, token->data.tag.ns, type, 
-		treebuilder->context.element_stack[
+		false, treebuilder->context.element_stack[
 		treebuilder->context.current_node].node, 
 		treebuilder->context.current_node);
 	if (err != HUBBUB_OK) {
@@ -954,7 +956,7 @@ hubbub_error process_nobr_in_body(hubbub_treebuilder *treebuilder,
 		treebuilder->context.current_node].node);
 
 	err = formatting_list_append(treebuilder, token->data.tag.ns, NOBR, 
-		treebuilder->context.element_stack[
+		false, treebuilder->context.element_stack[
 		treebuilder->context.current_node].node, 
 		treebuilder->context.current_node);
 	if (err != HUBBUB_OK) {
@@ -1015,7 +1017,7 @@ hubbub_error process_button_in_body(hubbub_treebuilder *treebuilder,
 		treebuilder->context.current_node].node);
 
 	err = formatting_list_append(treebuilder, token->data.tag.ns, BUTTON, 
-		treebuilder->context.element_stack[
+		false, treebuilder->context.element_stack[
 		treebuilder->context.current_node].node,
 		treebuilder->context.current_node);
 	if (err != HUBBUB_OK) {
@@ -1071,7 +1073,7 @@ hubbub_error process_applet_marquee_object_in_body(
 		treebuilder->context.current_node].node);
 
 	err = formatting_list_append(treebuilder, token->data.tag.ns, type, 
-		treebuilder->context.element_stack[
+		false, treebuilder->context.element_stack[
 		treebuilder->context.current_node].node, 
 		treebuilder->context.current_node);
 	if (err != HUBBUB_OK) {
@@ -1698,6 +1700,7 @@ hubbub_error process_0presentational_in_body(hubbub_treebuilder *treebuilder,
 		void *clone_appended = NULL;
 		hubbub_ns ons;
 		element_type otype;
+		bool otainted;
 		void *onode;
 		uint32_t oindex;
 
@@ -1844,7 +1847,7 @@ hubbub_error process_0presentational_in_body(hubbub_treebuilder *treebuilder,
 
 		/* 11 */
 		err = formatting_list_remove(treebuilder, entry,
-				&ons, &otype, &onode, &oindex);
+				&ons, &otype, &otainted, &onode, &oindex);
 		assert(err == HUBBUB_OK);
 
 		treebuilder->tree_handler->unref_node(
@@ -1852,7 +1855,8 @@ hubbub_error process_0presentational_in_body(hubbub_treebuilder *treebuilder,
 
 		err = formatting_list_insert(treebuilder,
 				bookmark.prev, bookmark.next,
-				ons, otype, clone_appended, furthest_block + 1);
+				ons, otype, otainted, clone_appended,
+				furthest_block + 1);
 		if (err != HUBBUB_OK) {
 			treebuilder->tree_handler->unref_node(
 					treebuilder->tree_handler->ctx,
@@ -1892,13 +1896,14 @@ hubbub_error aa_find_and_validate_formatting_element(
 		/* Not in element stack => remove from formatting list */
 		hubbub_ns ns;
 		element_type type;
+		bool tainted;
 		void *node;
 		uint32_t index;
 
 		/** \todo parse error */
 
 		formatting_list_remove(treebuilder, entry,
-				&ns, &type, &node, &index);
+				&ns, &type, &tainted, &node, &index);
 
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx, node);
@@ -1974,6 +1979,7 @@ hubbub_error aa_find_furthest_block(hubbub_treebuilder *treebuilder,
 	if (fb > treebuilder->context.current_node) {
 		hubbub_ns ns;
 		element_type type;
+		bool tainted;
 		void *node;
 		uint32_t index;
 
@@ -1989,7 +1995,7 @@ hubbub_error aa_find_furthest_block(hubbub_treebuilder *treebuilder,
 
 		/* Remove the formatting element from the list */
 		formatting_list_remove(treebuilder, formatting_element,
-				&ns, &type, &node, &index);
+				&ns, &type, &tainted, &node, &index);
 
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx, node);
@@ -2204,6 +2210,7 @@ hubbub_error aa_clone_and_replace_entries(hubbub_treebuilder *treebuilder,
 	hubbub_error err;
 	hubbub_ns ons;
 	element_type otype;
+	bool otainted;
 	uint32_t oindex;
 	void *clone, *onode;
 
@@ -2217,8 +2224,8 @@ hubbub_error aa_clone_and_replace_entries(hubbub_treebuilder *treebuilder,
 	/* Replace formatting list entry for node with clone */
 	err = formatting_list_replace(treebuilder, element,
 			element->details.ns, element->details.type, 
-			clone, element->stack_index,
-			&ons, &otype, &onode, &oindex);
+			element->details.tainted, clone, element->stack_index,
+			&ons, &otype, &otainted, &onode, &oindex);
 	assert(err == HUBBUB_OK);
 
 	treebuilder->tree_handler->unref_node(treebuilder->tree_handler->ctx,

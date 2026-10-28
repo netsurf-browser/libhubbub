@@ -634,6 +634,7 @@ hubbub_error reconstruct_active_formatting_list(hubbub_treebuilder *treebuilder)
 		void *node;
 		hubbub_ns prev_ns;
 		element_type prev_type;
+		bool prev_tainted;
 		void *prev_node;
 		uint32_t prev_stack_index;
 
@@ -644,8 +645,8 @@ hubbub_error reconstruct_active_formatting_list(hubbub_treebuilder *treebuilder)
 
 		error = formatting_list_replace(treebuilder, entry,
 				entry->details.ns, entry->details.type,
-				node, sp,
-				&prev_ns, &prev_type, &prev_node,
+				entry->details.tainted, node, sp,
+				&prev_ns, &prev_type, &prev_tainted, &prev_node,
 				&prev_stack_index);
 		/* Cannot fail. Ensure this. */
 		assert(error == HUBBUB_OK);
@@ -728,6 +729,7 @@ void clear_active_formatting_list_to_marker(hubbub_treebuilder *treebuilder)
 	while ((entry = treebuilder->context.formatting_list_end) != NULL) {
 		hubbub_ns ns;
 		element_type type;
+		bool tainted;
 		void *node;
 		uint32_t stack_index;
 
@@ -736,7 +738,7 @@ void clear_active_formatting_list_to_marker(hubbub_treebuilder *treebuilder)
 			done = true;
 
 		formatting_list_remove(treebuilder, entry,
-				&ns, &type, &node, &stack_index);
+				&ns, &type, &tainted, &node, &stack_index);
 
 		treebuilder->tree_handler->unref_node(
 				treebuilder->tree_handler->ctx,
@@ -1301,12 +1303,13 @@ hubbub_ns prev_ns(hubbub_treebuilder *treebuilder)
  * \param treebuilder  Treebuilder instance containing list
  * \param ns           Namespace of node being inserted
  * \param type         Type of node being inserted
+ * \param tainted      Whether the node is tainted
  * \param node         Node being inserted
  * \param stack_index  Index into stack of open elements
  * \return HUBBUB_OK on success, appropriate error otherwise
  */
 hubbub_error formatting_list_append(hubbub_treebuilder *treebuilder,
-		hubbub_ns ns, element_type type, void *node,
+		hubbub_ns ns, element_type type, bool tainted, void *node,
 		uint32_t stack_index)
 {
 	formatting_list_entry *entry;
@@ -1319,6 +1322,7 @@ hubbub_error formatting_list_append(hubbub_treebuilder *treebuilder,
 	entry->details.ns = ns;
 	entry->details.type = type;
 	entry->details.node = node;
+	entry->details.tainted = tainted;
 	entry->stack_index = stack_index;
 
 	entry->prev = treebuilder->context.formatting_list_end;
@@ -1342,13 +1346,14 @@ hubbub_error formatting_list_append(hubbub_treebuilder *treebuilder,
  * \param next         Next entry
  * \param ns           Namespace of node being inserted
  * \param type         Type of node being inserted
+ * \param tainted      Whether the node is tainted
  * \param node         Node being inserted
  * \param stack_index  Index into stack of open elements
  * \return HUBBUB_OK on success, appropriate error otherwise
  */
 hubbub_error formatting_list_insert(hubbub_treebuilder *treebuilder,
 		formatting_list_entry *prev, formatting_list_entry *next,
-		hubbub_ns ns, element_type type, void *node,
+		hubbub_ns ns, element_type type, bool tainted, void *node,
 		uint32_t stack_index)
 {
 	formatting_list_entry *entry;
@@ -1369,6 +1374,7 @@ hubbub_error formatting_list_insert(hubbub_treebuilder *treebuilder,
 	entry->details.ns = ns;
 	entry->details.type = type;
 	entry->details.node = node;
+	entry->details.tainted = tainted;
 	entry->stack_index = stack_index;
 
 	entry->prev = prev;
@@ -1395,17 +1401,19 @@ hubbub_error formatting_list_insert(hubbub_treebuilder *treebuilder,
  * \param entry        The item to remove
  * \param ns           Pointer to location to receive namespace of node
  * \param type         Pointer to location to receive type of node
+ * \param tainted      Pointer to location to receive node taint state
  * \param node         Pointer to location to receive node
  * \param stack_index  Pointer to location to receive stack index
  * \return HUBBUB_OK on success, appropriate error otherwise.
  */
 hubbub_error formatting_list_remove(hubbub_treebuilder *treebuilder,
 		formatting_list_entry *entry,
-		hubbub_ns *ns, element_type *type, void **node,
+		hubbub_ns *ns, element_type *type, bool *tainted, void **node,
 		uint32_t *stack_index)
 {
 	*ns = entry->details.ns;
 	*type = entry->details.type;
+	*tainted = entry->details.tainted;
 	*node = entry->details.node;
 	*stack_index = entry->stack_index;
 
@@ -1437,31 +1445,35 @@ hubbub_error formatting_list_remove(hubbub_treebuilder *treebuilder,
  * \param entry         The item to replace
  * \param ns            Replacement node namespace
  * \param type          Replacement node type
+ * \param tainted       Whether replacement node is tainted
  * \param node          Replacement node
  * \param stack_index   Replacement stack index
  * \param ons           Pointer to location to receive old namespace
  * \param otype         Pointer to location to receive old type
+ * \param otainted      Pointer to location to receive old taint state
  * \param onode         Pointer to location to receive old node
  * \param ostack_index  Pointer to location to receive old stack index
  * \return HUBBUB_OK on success, appropriate error otherwise
  */
 hubbub_error formatting_list_replace(hubbub_treebuilder *treebuilder,
 		formatting_list_entry *entry,
-		hubbub_ns ns, element_type type, void *node,
+		hubbub_ns ns, element_type type, bool tainted, void *node,
 		uint32_t stack_index,
-		hubbub_ns *ons, element_type *otype, void **onode,
-		uint32_t *ostack_index)
+		hubbub_ns *ons, element_type *otype, bool *otainted,
+		void **onode, uint32_t *ostack_index)
 {
 	UNUSED(treebuilder);
 
 	*ons = entry->details.ns;
 	*otype = entry->details.type;
+	*otainted = entry->details.tainted;
 	*onode = entry->details.node;
 	*ostack_index = entry->stack_index;
 
 	assert(ns == HUBBUB_NS_HTML);
 	entry->details.ns = ns;
 	entry->details.type = type;
+	entry->details.tainted = tainted;
 	entry->details.node = node;
 	entry->stack_index = stack_index;
 

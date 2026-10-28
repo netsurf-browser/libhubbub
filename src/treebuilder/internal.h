@@ -150,22 +150,22 @@ element_type prev_node(hubbub_treebuilder *treebuilder);
 hubbub_ns prev_ns(hubbub_treebuilder *treebuilder);
 
 hubbub_error formatting_list_append(hubbub_treebuilder *treebuilder,
-		hubbub_ns ns, element_type type, void *node, 
+		hubbub_ns ns, element_type type, bool tainted, void *node,
 		uint32_t stack_index);
 hubbub_error formatting_list_insert(hubbub_treebuilder *treebuilder,
 		formatting_list_entry *prev, formatting_list_entry *next,
-		hubbub_ns ns, element_type type, void *node, 
+		hubbub_ns ns, element_type type, bool tainted, void *node,
 		uint32_t stack_index);
 hubbub_error formatting_list_remove(hubbub_treebuilder *treebuilder,
 		formatting_list_entry *entry,
-		hubbub_ns *ns, element_type *type, void **node, 
+		hubbub_ns *ns, element_type *type, bool *tainted, void **node,
 		uint32_t *stack_index);
 hubbub_error formatting_list_replace(hubbub_treebuilder *treebuilder,
 		formatting_list_entry *entry,
-		hubbub_ns ns, element_type type, void *node, 
+		hubbub_ns ns, element_type type, bool tainted, void *node,
 		uint32_t stack_index,
-		hubbub_ns *ons, element_type *otype, void **onode, 
-		uint32_t *ostack_index);
+		hubbub_ns *ons, element_type *otype, bool *otainted,
+		void **onode, uint32_t *ostack_index);
 
 static inline bool mathml_text_integration_point(hubbub_ns ns,
 		element_type type)

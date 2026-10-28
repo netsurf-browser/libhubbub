@@ -120,7 +120,7 @@ hubbub_error handle_in_table(hubbub_treebuilder *treebuilder,
 				treebuilder->context.current_node].node);
 
 			err = formatting_list_append(treebuilder,
-					token->data.tag.ns, type,
+					token->data.tag.ns, type, false,
 					treebuilder->context.element_stack[
 					treebuilder->context.current_node].node,
 					treebuilder->context.current_node);
