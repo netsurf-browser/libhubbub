@@ -118,3 +118,14 @@
 |     <address>
 |       <a>
 |       <a>
+
+#data
+<html><body><picture><source><img></picture></body></html>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <picture>
+|       <source>
+|       <img>
