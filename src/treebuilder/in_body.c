@@ -267,7 +267,7 @@ hubbub_error process_start_tag(hubbub_treebuilder *treebuilder,
 		err = process_frameset_in_body(treebuilder, token);
 	} else if (type == ADDRESS || type == ARTICLE || type == ASIDE ||
 			type == BLOCKQUOTE || type == CENTER ||
-			type == DATAGRID || type == DETAILS ||
+			type == DETAILS ||
 			type == DIALOG || type == DIR ||
 			type == DIV || type == DL || type == FIELDSET ||
 			type == FIGCAPTION || type == FIGURE ||
@@ -432,7 +432,7 @@ hubbub_error process_end_tag(hubbub_treebuilder *treebuilder,
 	} else if (type == ADDRESS || type == ARTICLE || type == ASIDE ||
 			type == BLOCKQUOTE || type == CENTER ||
 			type == DETAILS || type == DIALOG || type == DIR ||
-			type == DATAGRID || type == DIV || type == DL ||
+			type == DIV || type == DL ||
 			type == FIELDSET || type == FIGCAPTION ||
 			type == FIGURE || type == FOOTER || type == HEADER ||
 			type == LISTING || type == MAIN|| type == MENU ||
