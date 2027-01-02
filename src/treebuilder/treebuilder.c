@@ -497,6 +497,11 @@ uint32_t element_in_scope(hubbub_treebuilder *treebuilder,
 	if (treebuilder->context.element_stack == NULL)
 		return 0;
 
+	/* Not on the stack at all, so the scan below could only walk it to
+	 * the bottom and answer the same.  See element_count. */
+	if (treebuilder->context.element_count[type] == 0)
+		return 0;
+
 	assert((signed) treebuilder->context.current_node >= 0);
 
 	for (node = treebuilder->context.current_node; node > 0; node--) {
@@ -1077,6 +1082,8 @@ hubbub_error element_stack_push(hubbub_treebuilder *treebuilder,
 	treebuilder->context.element_stack[slot].tainted = false;
 
 	treebuilder->context.current_node = slot;
+	if (ns == HUBBUB_NS_HTML)
+		treebuilder->context.element_count[type]++;
 
 	return HUBBUB_OK;
 }
@@ -1131,6 +1138,11 @@ hubbub_error element_stack_pop(hubbub_treebuilder *treebuilder,
 
 	treebuilder->context.current_node = slot - 1;
 	assert((signed) treebuilder->context.current_node >= 0);
+
+	if (*ns == HUBBUB_NS_HTML) {
+		assert(treebuilder->context.element_count[*type] > 0);
+		treebuilder->context.element_count[*type]--;
+	}
 
 	return HUBBUB_OK;
 }
@@ -1211,6 +1223,11 @@ hubbub_error element_stack_remove(hubbub_treebuilder *treebuilder,
 	}
 
 	treebuilder->context.current_node--;
+
+	if (*ns == HUBBUB_NS_HTML) {
+		assert(treebuilder->context.element_count[*type] > 0);
+		treebuilder->context.element_count[*type]--;
+	}
 
 	return HUBBUB_OK;
 }
