@@ -159,3 +159,26 @@
 |         "y"
 |       <rp>
 |         ")"
+
+#data
+<p>a<section>b</section>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       "a"
+|     <section>
+|       "b"
+
+#data
+<svg><span>a</span></svg>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|     <span>
+|       "a"
